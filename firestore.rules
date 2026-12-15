@@ -1,0 +1,21 @@
+rules_version = '2';
+service cloud.firestore {
+ match /databases/{database}/documents {
+  function signedIn() { return request.auth != null; }
+  function admin() { return signedIn() && exists(/databases/$(database)/documents/admins/$(request.auth.uid)); }
+  function validQuestion() {
+   return request.resource.data.keys().hasOnly(['level','problem','answer']) && request.resource.data.keys().hasAll(['level','problem','answer'])
+    && request.resource.data.level is int && request.resource.data.level >= 1 && request.resource.data.level <= 5
+    && request.resource.data.problem is string && request.resource.data.problem.size() > 0 && request.resource.data.problem.size() <= 4000
+    && request.resource.data.answer is string && request.resource.data.answer.size() > 0 && request.resource.data.answer.size() <= 16000;
+  }
+  match /questions/{id} { allow read: if signedIn(); allow create, update: if admin() && validQuestion(); allow delete: if admin(); }
+  match /admins/{uid} { allow get: if signedIn() && request.auth.uid == uid; allow list, write: if false; }
+  match /users/{uid}/progress/{id} {
+   allow read, delete: if signedIn() && request.auth.uid == uid;
+   allow create, update: if signedIn() && request.auth.uid == uid
+    && request.resource.data.keys().hasOnly(['status','updatedAt']) && request.resource.data.keys().hasAll(['status','updatedAt'])
+    && request.resource.data.status in ['correct','incorrect'] && request.resource.data.updatedAt == request.time;
+  }
+ }
+}
